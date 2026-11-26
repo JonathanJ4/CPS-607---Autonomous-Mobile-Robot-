@@ -1,551 +1,321 @@
 // =====================================
-// PRINT CURRENT STATE
+// SENSOR SETUP
 // =====================================
-void printState() {
+void setupSensors() {
+  pinMode(TRIG_FRONT, OUTPUT);
+  pinMode(ECHO_FRONT, INPUT);
 
-  switch (state) {
+  pinMode(TRIG_RF, OUTPUT);
+  pinMode(ECHO_RF, INPUT);
 
-    case FIND_WALL:
-      Serial.print("FIND_WALL");
-      break;
+  pinMode(TRIG_RR, OUTPUT);
+  pinMode(ECHO_RR, INPUT);
 
-    case INITIAL_SEARCH:
-      Serial.print("INITIAL_SEARCH");
-      break;
+  pinMode(IR_FRONT_PIN, INPUT);
+  pinMode(IR_RIGHT_PIN, INPUT);
 
-    case INITIAL_ALIGN:
-      Serial.print("INITIAL_ALIGN");
-      break;
+  digitalWrite(TRIG_FRONT, LOW);
+  digitalWrite(TRIG_RF, LOW);
+  digitalWrite(TRIG_RR, LOW);
+}
 
-    case TURN_LEFT:
-      Serial.print("TURN_LEFT");
-      break;
+// =====================================
+// READ ULTRASONIC SENSOR
+// =====================================
+float readDistance(int trig, int echo) {
+  digitalWrite(trig, LOW);
+  delayMicroseconds(2);
 
-    case ALIGN_WALL:
-      Serial.print("ALIGN_WALL");
-      break;
+  digitalWrite(trig, HIGH);
+  delayMicroseconds(10);
 
-    case FOLLOW_WALL:
-      Serial.print("FOLLOW_WALL");
-      break;
+  digitalWrite(trig, LOW);
 
-    case CORNER_ALIGN:
-      Serial.print("CORNER_ALIGN");
-      break;
+  unsigned long duration = pulseIn(
+    echo,
+    HIGH,
+    ECHO_TIMEOUT_US
+  );
 
-    case IDENTIFY_CORNER:
-      Serial.print("IDENTIFY_CORNER");
-      break;
-
-    case LOCALIZED:
-      Serial.print("LOCALIZED");
-      break;
-
-    case ERROR_STOP:
-      Serial.print("ERROR_STOP");
-      break;
+  if (duration == 0) {
+    return -1;
   }
+
+  float distance = duration * 0.0343 / 2.0;
+
+  if (distance > 200.0) {
+    return -1;
+  }
+
+  return distance;
 }
 
 // =====================================
-// CHANGE FSM STATE
+// UPDATE ALL SENSOR VALUES
 // =====================================
-void changeState(RobotState newState) {
+void updateSensors() {
 
-  stopMotors();
+  // Front ultrasonic
+  dFront = readDistance(
+    TRIG_FRONT,
+    ECHO_FRONT
+  );
 
-  state = newState;
-  stateStartTime = millis();
+  // Stop when approaching the first wall
+  if (state == FIND_WALL) {
+    if (dFront < 0 ||
+        dFront <= STOP_DISTANCE) {
+      stopMotors();
+    }
+  }
 
-  stableReadings = 0;
-  missingReadings = 0;
-  stableColorReadings = 0;
-  turnSteps = 0;
+  // Stop when approaching a corner
+  if (state == FOLLOW_WALL) {
+    if (dFront < 0 ||
+        dFront <= CORNER_STOP_DISTANCE) {
+      stopMotors();
+    }
+  }
 
-  previousFrontColor = UNKNOWN;
-  previousRightColor = UNKNOWN;
+  delay(PING_GAP_MS);
 
-  distanceIntegral = 0.0;
-  previousControlTime = 0;
+  // Right-front ultrasonic
+  dRF = readDistance(
+    TRIG_RF,
+    ECHO_RF
+  );
 
-  Serial.print("NEW STATE: ");
-  printState();
-  Serial.println();
-}
+  if (tooClose(dRF)) {
+    stopMotors();
+  }
 
-// =====================================
-// COMMON ALIGNMENT FUNCTION
-// =====================================
-void performAlignment() {
+  if (state == FOLLOW_WALL && dRF < 0) {
+    stopMotors();
+  }
 
-  float difference = dRR - dRF;
+  delay(PING_GAP_MS);
 
-  if (difference > 0) {
+  // Right-rear ultrasonic
+  dRR = readDistance(
+    TRIG_RR,
+    ECHO_RR
+  );
 
-    Serial.println("Adjusting LEFT");
+  if (tooClose(dRR)) {
+    stopMotors();
+  }
 
-    turnStep(
-      true,
-      ALIGN_PWM,
-      ALIGN_STEP_MS
-    );
+  if (state == FOLLOW_WALL && dRR < 0) {
+    stopMotors();
+  }
+
+  delay(PING_GAP_MS);
+
+  // Calculate heading and right wall distance
+  if (dRF >= 0 && dRR >= 0) {
+
+    headingError = atan2(
+      dRR - dRF,
+      BASELINE_CM
+    ) * 180.0 / PI;
+
+    rightDistance =
+      ((dRF + dRR) / 2.0) *
+      cos(headingError * PI / 180.0);
 
   } else {
 
-    Serial.println("Adjusting RIGHT");
-
-    turnStep(
-      false,
-      ALIGN_PWM,
-      ALIGN_STEP_MS
-    );
+    rightDistance = -1;
+    headingError = 0;
   }
 }
 
 // =====================================
-// MAIN STATE MACHINE
+// VALIDATE RIGHT WALL
 // =====================================
-void runStateMachine() {
-
-  switch (state) {
-
-    // =================================
-    // STATE 1: FIND FRONT WALL
-    // =================================
-    case FIND_WALL: {
-
-      if (dFront < 0) {
-
-        stopMotors();
-
-        missingReadings++;
-
-        Serial.print("Missing front echo: ");
-        Serial.println(missingReadings);
-
-        if (missingReadings >= MAX_MISSING_ECHO) {
-
-          changeState(INITIAL_SEARCH);
-        }
-
-        break;
-      }
-
-      missingReadings = 0;
-
-      if (dFront <= STOP_DISTANCE) {
-
-        stopMotors();
-
-        Serial.println("Front wall reached.");
-
-        delay(SETTLE_MS);
-
-        changeState(TURN_LEFT);
-
-      } else {
-
-        moveForward();
-      }
-
-      break;
-    }
-
-    // =================================
-    // STATE 2: INITIAL WALL SEARCH
-    // =================================
-    case INITIAL_SEARCH: {
-
-      // Front echo recovered
-      if (dFront >= 0) {
-
-        Serial.println("Front echo recovered.");
-
-        changeState(FIND_WALL);
-
-        break;
-      }
-
-      // Check right wall
-      if (rightWallDetected(
-            INITIAL_MAX_DISTANCE
-          )) {
-
-        changeState(INITIAL_ALIGN);
-
-        break;
-      }
-
-      Serial.println("Searching LEFT...");
-
-      turnStep(
-        true,
-        TURN_PWM,
-        TURN_STEP_MS
-      );
-
-      break;
-    }
-
-    // =================================
-    // STATE 3: INITIAL ALIGNMENT
-    // =================================
-    case INITIAL_ALIGN: {
-
-      if (!validRightWall(
-            INITIAL_MAX_DISTANCE
-          )) {
-
-        stopMotors();
-
-        stableReadings = 0;
-        missingReadings++;
-
-        if (missingReadings >= MAX_MISSING_ECHO) {
-
-          changeState(INITIAL_SEARCH);
-        }
-
-        break;
-      }
-
-      missingReadings = 0;
-
-      if (isParallel()) {
-
-        stopMotors();
-
-        stableReadings++;
-
-        if (stableReadings >=
-            REQUIRED_STABLE_READINGS) {
-
-          if (dFront >= 0) {
-
-            Serial.println(
-              "Initial alignment complete."
-            );
-
-            changeState(FIND_WALL);
-
-          } else {
-
-            // Parallel but front echo still missing
-            changeState(INITIAL_SEARCH);
-
-            turnStep(
-              true,
-              TURN_PWM,
-              TURN_STEP_MS
-            );
-          }
-        }
-
-      } else {
-
-        stableReadings = 0;
-
-        performAlignment();
-      }
-
-      break;
-    }
-
-    // =================================
-    // STATE 4: TURN LEFT AT FRONT WALL
-    // =================================
-    case TURN_LEFT: {
-
-      // Require at least one turn so that
-      // we don't accept the old right wall
-      // without rotating.
-
-      if (turnSteps > 0 &&
-          rightWallDetected(
-            FINAL_MAX_DISTANCE
-          ) &&
-          (dFront > STOP_DISTANCE ||
-           dFront < 0)) {
-
-        Serial.println("Right wall detected.");
-
-        changeState(ALIGN_WALL);
-
-        break;
-      }
-
-      Serial.println("Turning LEFT...");
-
-      turnStep(
-        true,
-        TURN_PWM,
-        TURN_STEP_MS
-      );
-
-      turnSteps++;
-
-      break;
-    }
-
-    // =================================
-    // STATE 5: FINE ALIGNMENT
-    // =================================
-    case ALIGN_WALL: {
-
-      if (!validRightWall(
-            FINAL_MAX_DISTANCE
-          )) {
-
-        stopMotors();
-
-        stableReadings = 0;
-        missingReadings++;
-
-        Serial.println(
-          "Invalid right readings. Retrying."
-        );
-
-        if (missingReadings >= 5) {
-
-          Serial.println("ERROR: Right wall lost.");
-
-          changeState(ERROR_STOP);
-        }
-
-        break;
-      }
-
-      missingReadings = 0;
-
-      if (isParallel()) {
-
-        stopMotors();
-
-        stableReadings++;
-
-        Serial.print("Alignment: ");
-        Serial.print(stableReadings);
-        Serial.print("/");
-        Serial.println(REQUIRED_STABLE_READINGS);
-
-        if (stableReadings >=
-            REQUIRED_STABLE_READINGS) {
-
-          Serial.println("Robot is parallel.");
-
-          // Continue to wall following
-          changeState(FOLLOW_WALL);
-        }
-
-      } else {
-
-        stableReadings = 0;
-
-        performAlignment();
-      }
-
-      break;
-    }
-
-    // =================================
-    // STATE 6: FOLLOW RIGHT WALL
-    // =================================
-    case FOLLOW_WALL: {
-
-      // Stop if front reading is missing
-      if (dFront < 0) {
-
-        stopMotors();
-
-        missingReadings++;
-
-        distanceIntegral = 0;
-        previousControlTime = 0;
-
-        Serial.println("Waiting for front echo.");
-
-        if (missingReadings >= 5) {
-
-          changeState(ERROR_STOP);
-        }
-
-        break;
-      }
-
-      // Validate both right sensors
-      if (!validRightWall(
-            FINAL_MAX_DISTANCE
-          )) {
-
-        stopMotors();
-
-        missingReadings++;
-
-        distanceIntegral = 0;
-        previousControlTime = 0;
-
-        Serial.println("Right wall reading lost.");
-
-        if (missingReadings >= 5) {
-
-          changeState(ERROR_STOP);
-        }
-
-        break;
-      }
-
-      missingReadings = 0;
-
-      // Front wall indicates a corner
-      if (dFront <= CORNER_STOP_DISTANCE) {
-
-        stopMotors();
-
-        Serial.println("Corner detected!");
-
-        delay(SETTLE_MS);
-
-        changeState(CORNER_ALIGN);
-
-        break;
-      }
-
-      // Continue using PI controller
-      followRightWall();
-
-      break;
-    }
-
-    // =================================
-    // STATE 7: ALIGN AT CORNER
-    // =================================
-    case CORNER_ALIGN: {
-
-      stopMotors();
-
-      if (!validRightWall(
-            FINAL_MAX_DISTANCE
-          ) || dFront < 0) {
-
-        missingReadings++;
-        stableReadings = 0;
-
-        if (missingReadings >= 5) {
-
-          changeState(ERROR_STOP);
-        }
-
-        break;
-      }
-
-      missingReadings = 0;
-
-      if (isParallel()) {
-
-        stableReadings++;
-
-        Serial.print("Corner alignment: ");
-        Serial.println(stableReadings);
-
-        if (stableReadings >=
-            REQUIRED_STABLE_READINGS) {
-
-          changeState(IDENTIFY_CORNER);
-        }
-
-      } else {
-
-        stableReadings = 0;
-
-        performAlignment();
-      }
-
-      break;
-    }
-
-    // =================================
-    // STATE 8: IDENTIFY WALL COLOURS
-    // =================================
-    case IDENTIFY_CORNER: {
-
-      stopMotors();
-
-      updateWallColors();
-
-      Serial.print("FRONT WALL: ");
-      Serial.print(colorName(frontColor));
-
-      Serial.print(" | RIGHT WALL: ");
-      Serial.println(colorName(rightColor));
-
-      if (frontColor == UNKNOWN ||
-          rightColor == UNKNOWN) {
-
-        stableColorReadings = 0;
-
-        Serial.println(
-          "Cannot classify both walls reliably."
-        );
-
-        break;
-      }
-
-      // Confirm consecutive colour readings
-      if (frontColor == previousFrontColor &&
-          rightColor == previousRightColor) {
-
-        stableColorReadings++;
-
-      } else {
-
-        stableColorReadings = 1;
-      }
-
-      previousFrontColor = frontColor;
-      previousRightColor = rightColor;
-
-      Serial.print("Stable colour readings: ");
-      Serial.println(stableColorReadings);
-
-      if (stableColorReadings >=
-          REQUIRED_COLOR_READINGS) {
-
-        if (identifyCorner()) {
-
-          calculateGlobalPose();
-
-          printLocalization();
-
-          changeState(LOCALIZED);
-        }
-      }
-
-      break;
-    }
-
-    // =================================
-    // STATE 9: LOCALIZATION FINISHED
-    // =================================
-    case LOCALIZED: {
-
-      stopMotors();
-
-      printLocalization();
-
-      delay(300);
-
-      break;
-    }
-
-    // =================================
-    // SAFETY STOP
-    // =================================
-    case ERROR_STOP: {
-
-      stopMotors();
-
-      // Sensor readings continue printing
-      break;
-    }
+bool validRightWall(float maxDistance) {
+  return (
+    dRF >= MIN_SAFE_DISTANCE &&
+    dRR >= MIN_SAFE_DISTANCE &&
+    dRF <= maxDistance &&
+    dRR <= maxDistance
+  );
+}
+
+// =====================================
+// MINIMUM CLEARANCE CHECK
+// =====================================
+bool tooClose(float distance) {
+  return (
+    distance >= 0 &&
+    distance < MIN_SAFE_DISTANCE
+  );
+}
+
+// =====================================
+// CHECK IF RIGHT WALL IS DETECTED
+// =====================================
+bool rightWallDetected(float maxDistance) {
+
+  if (!validRightWall(maxDistance)) {
+    return false;
   }
+
+  return fabs(dRR - dRF) <= WALL_DETECT_DIFF;
+}
+
+// =====================================
+// CHECK IF ROBOT IS PARALLEL
+// =====================================
+bool isParallel() {
+
+  if (dRF < 0 || dRR < 0) {
+    return false;
+  }
+
+  return fabs(dRR - dRF) <= ALIGN_TOLERANCE_CM;
+}
+
+// =====================================
+// READ IR WALL COLOUR
+// =====================================
+WallColor readIRColor(
+  int pin,
+  bool blackIsHigh,
+  float distance,
+  float minDistance,
+  float maxDistance
+) {
+
+  // Ensure the wall is within IR detection range
+  if (distance < minDistance ||
+      distance > maxDistance) {
+
+    return UNKNOWN;
+  }
+
+  int highs = 0;
+
+  // Read IR sensor multiple times
+  for (int i = 0; i < IR_SAMPLES; i++) {
+
+    if (digitalRead(pin) == HIGH) {
+      highs++;
+    }
+
+    delay(2);
+  }
+
+  // Require at least 7 out of 9 matching readings
+  int requiredVotes = (IR_SAMPLES * 7 + 8) / 9;
+
+  if (highs < requiredVotes &&
+      IR_SAMPLES - highs < requiredVotes) {
+
+    return UNKNOWN;
+  }
+
+  bool high = highs > IR_SAMPLES / 2;
+
+  bool isBlack = blackIsHigh ? high : !high;
+
+  return isBlack ? BLACK : WHITE;
+}
+
+// =====================================
+// UPDATE BOTH WALL COLOURS
+// =====================================
+void updateWallColors() {
+
+  frontColor = readIRColor(
+    IR_FRONT_PIN,
+    FRONT_BLACK_IS_HIGH,
+    dFront,
+    FRONT_IR_MIN_CM,
+    FRONT_IR_MAX_CM
+  );
+
+  rightColor = readIRColor(
+    IR_RIGHT_PIN,
+    RIGHT_BLACK_IS_HIGH,
+    rightDistance,
+    RIGHT_IR_MIN_CM,
+    RIGHT_IR_MAX_CM
+  );
+}
+
+// =====================================
+// CONVERT WALL COLOUR TO TEXT
+// =====================================
+const char* colorName(WallColor color) {
+
+  switch (color) {
+
+    case BLACK:
+      return "BLACK";
+
+    case WHITE:
+      return "WHITE";
+
+    default:
+      return "UNKNOWN";
+  }
+}
+
+// =====================================
+// PRINT INDIVIDUAL SENSOR DISTANCE
+// =====================================
+void printDistance(const char* label, float cm) {
+
+  Serial.print(label);
+  Serial.print(": ");
+
+  if (cm < 0) {
+
+    Serial.print("NO ECHO");
+
+  } else {
+
+    Serial.print(cm, 2);
+    Serial.print(" cm");
+  }
+
+  Serial.print(" | ");
+}
+
+// =====================================
+// PRINT ALL SENSOR VALUES
+// =====================================
+void printSensorValues() {
+
+  printDistance("FRONT", dFront);
+  printDistance("RF", dRF);
+  printDistance("RR", dRR);
+
+  if (dRF >= 0 && dRR >= 0) {
+
+    Serial.print("Diff: ");
+    Serial.print(dRR - dRF, 2);
+    Serial.print(" cm | ");
+
+    Serial.print("Angle: ");
+    Serial.print(headingError, 2);
+    Serial.print(" deg | ");
+
+    printDistance("RIGHT AVG", rightDistance);
+  }
+
+  // Raw front IR reading
+  Serial.print("IR-F RAW: ");
+  Serial.print(digitalRead(IR_FRONT_PIN));
+
+  // Raw right IR reading
+  Serial.print(" | IR-R RAW: ");
+  Serial.print(digitalRead(IR_RIGHT_PIN));
+
+  // Current FSM state
+  Serial.print(" | STATE: ");
+  printState();
+
+  Serial.println();
 }
