@@ -1,104 +1,62 @@
-// =====================================
-// MOTOR SETUP
-// =====================================
-void setupMotors() {
+// MOTORS
 
-  pinMode(A_1A, OUTPUT);
-  pinMode(A_1B, OUTPUT);
+const int RIGHT_1B = 5;
+const int RIGHT_1A = 6;
+const int LEFT_2A = 9;
+const int LEFT_1A = 10;
 
-  pinMode(B_1A, OUTPUT);
-  pinMode(B_2A, OUTPUT);
+// Base forward speed (0-255)
+const int BASE_PWM = 200;
 
-  stopMotors();
-}
+// Limits so a wheel never stalls in the motor dead zone or exceeds max
+const int MIN_PWM = 60;
+const int MAX_PWM = 255;
 
-// =====================================
-// CONTROL ONE MOTOR
-// =====================================
-void setMotor(int pinA, int pinB, int pwm) {
+const float RIGHT_BIAS = 1;
+const float LEFT_BIAS = 1;
 
-  pwm = constrain(pwm, -255, 255);
 
-  if (pwm > 0) {
+// Last PWM values sent to the motors (read by the printing code)
+int leftPwmOut  = 0;
+int rightPwmOut = 0;
 
-    analogWrite(pinB, 0);
-    analogWrite(pinA, pwm);
-
-  } else if (pwm < 0) {
-
-    analogWrite(pinA, 0);
-    analogWrite(pinB, -pwm);
-
-  } else {
-
-    analogWrite(pinA, 0);
-    analogWrite(pinB, 0);
-  }
-}
-
-// =====================================
-// CONTROL BOTH MOTORS
-// =====================================
-void setMotors(int leftPWM, int rightPWM) {
-
-  // Left motor: B-1A and B-2A
-  setMotor(B_1A, B_2A, leftPWM);
-
-  // Right motor: A-1A and A-1B
-  setMotor(A_1A, A_1B, rightPWM);
-}
-
-// =====================================
-// DRIVE STRAIGHT
-// =====================================
-void moveForward() {
-
-  setMotors(
-    FORWARD_PWM + LEFT_PWM_TRIM,
-    FORWARD_PWM + RIGHT_PWM_TRIM
-  );
-}
-
-// =====================================
-// ROTATE LEFT IN PLACE
-// =====================================
-void rotateLeft(int pwm) {
-
-  setMotors(-pwm, pwm);
-}
-
-// =====================================
-// ROTATE RIGHT IN PLACE
-// =====================================
-void rotateRight(int pwm) {
-
-  setMotors(pwm, -pwm);
-}
-
-// =====================================
-// STOP MOTORS
-// =====================================
 void stopMotors() {
-
-  setMotors(0, 0);
+  analogWrite(RIGHT_1A, 0);
+  analogWrite(RIGHT_1B, 0);
+  analogWrite(LEFT_1A, 0);
+  analogWrite(LEFT_2A, 0);
+  leftPwmOut  = 0;
+  rightPwmOut = 0;
 }
 
-// =====================================
-// PERFORM A ROTATION STEP
-// =====================================
-void turnStep(bool left, int pwm, int duration) {
-
-  if (left) {
-    rotateLeft(pwm);
-  }
-  else {
-    rotateRight(pwm);
-  }
-
-  delay(duration);
-
+void setupMotors() {
+  pinMode(RIGHT_1A, OUTPUT);
+  pinMode(RIGHT_1B, OUTPUT);
+  pinMode(LEFT_1A, OUTPUT);
+  pinMode(LEFT_2A, OUTPUT);
   stopMotors();
+}
 
-  // Wait for robot to settle
-  delay(SETTLE_MS);
+// Left wheel = motor A, right wheel = motor B
+// Each PWM is 0-255
+void moveForward(int leftPwm, int rightPwm) {
+  leftPwm  = constrain(leftPwm,  MIN_PWM, MAX_PWM);
+  rightPwm = constrain(rightPwm, MIN_PWM, MAX_PWM);
+
+  leftPwmOut  = leftPwm;
+  rightPwmOut = rightPwm;
+
+  analogWrite(RIGHT_1A, rightPwm);
+  analogWrite(RIGHT_1B, 0);
+
+  analogWrite(LEFT_1A, 0);
+  analogWrite(LEFT_2A, leftPwm);
+}
+
+// Uses the wall follow correction (from wallFollow.ino)
+extern float correction;
+
+void driveWithCorrection() {
+  moveForward((BASE_PWM + (int)correction) * LEFT_BIAS,
+              (BASE_PWM - (int)correction) * RIGHT_BIAS);
 }
