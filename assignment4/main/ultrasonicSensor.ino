@@ -139,3 +139,29 @@ void updateUltrasonics() {
   }
   ultraTurn = (ultraTurn + 1) % 3;
 }
+
+// =====================================
+// PUBLIC API  (the ONLY way other files read this module)
+// =====================================
+float ussFront()      { return ultraFront; }        // cm, -1 = no echo
+float ussRightFront() { return ultraRightFront; }   // cm, -1 = no echo
+float ussRightBack()  { return ultraRightBack; }    // cm, -1 = no echo
+
+// front distance, 999 when there is no echo
+float frontDist() { return ultraFront < 0 ? 999.0 : ultraFront; }
+
+// both right sensors have an echo within maxCm
+bool rightWallValid(float maxCm) {
+  return ultraRightFront >= 0 && ultraRightBack >= 0 &&
+         ultraRightFront <= maxCm && ultraRightBack <= maxCm;
+}
+
+// heading error vs right wall, rad. + = nose pointing away from the wall
+float rightWallAngle() {
+  return atan2(ultraRightFront - ultraRightBack, DISTANCE_BETWEEN_RIGHT_SENSOR);
+}
+
+// perpendicular distance to right wall, cm
+float rightWallDist() {
+  return 0.5 * (ultraRightFront + ultraRightBack) * cos(rightWallAngle());
+}

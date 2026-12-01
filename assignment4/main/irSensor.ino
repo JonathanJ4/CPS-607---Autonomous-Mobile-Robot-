@@ -1,5 +1,5 @@
 // =====================================
-// IR MODULE (front, back)
+// IR MODULE (front, right)   - the pin-7 sensor is the RIGHT one
 // =====================================
 
 // ---------- FRONT ----------
@@ -19,7 +19,7 @@ void printIrFront() {
   Serial.println(irFront);
 }
 
-// ---------- BACK ----------
+// ---------- RIGHT (was called BACK) ----------
 const int IR_BACK_PIN = 7;
 int irBack = 0;   // latest reading
 
@@ -32,7 +32,7 @@ void readIrBack() {
 }
 
 void printIrBack() {
-  Serial.print("IR-BACK: ");
+  Serial.print("IR-RIGHT: ");
   Serial.println(irBack);
 }
 
@@ -47,3 +47,13 @@ void updateIrs() {
   readIrFront();
   readIrBack();
 }
+
+// =====================================
+// PUBLIC API  (the ONLY way other files read this module)
+// =====================================
+const int IR_WHITE = 1;   // value the IR gives when it sees WHITE  (CALIBRATE: type "ir" in serial)
+
+int  irFrontRaw()     { return irFront; }
+int  irRightRaw()     { return irBack; }
+bool irFrontIsWhite() { return irFront == IR_WHITE; }
+bool irRightIsWhite() { return irBack  == IR_WHITE; }
