@@ -1,16 +1,12 @@
 // =====================================
-// MAIN - setup everything + read sensors
+// MAIN
 // =====================================
 
 void setup() {
-  setupPrinting();  // starts Serial
-
+  setupPrinting();  
   setupMotors();
-  setupKinematics();
   setupUltrasonics();
   setupIrs();
-
-  printSetupDone();
 }
 
 void loop() {

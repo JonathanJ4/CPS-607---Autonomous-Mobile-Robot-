@@ -1,0 +1,18 @@
+add a PID controller module
+
+FLOW
+- Find wall
+  Goes straight until sensors detect something (threshold)
+  Uses PID controller to stay at 60 degrees and reach the wall until threshold
+  Switch to wallFollow
+
+
+- Wall Follow
+  Follow wall at x cm away using PID
+  Once front sensor detects something x theshold then swtich to identify
+
+- identify
+  figure out which corner
+
+- avoid obstacle
+  avoids obstacle

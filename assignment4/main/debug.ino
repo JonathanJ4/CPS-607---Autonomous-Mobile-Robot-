@@ -128,10 +128,6 @@ void setupPrinting() {
   Serial.begin(115200);
 }
 
-void printSetupDone() {
-  Serial.println(F("Setup complete."));
-  printHelp();
-}
 
 // Call every loop: reads commands, prints on a millis timer
 void updatePrinting() {

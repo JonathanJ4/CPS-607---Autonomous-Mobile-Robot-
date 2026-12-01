@@ -4,7 +4,7 @@
 
 // ---------- FRONT ----------
 const int IR_FRONT_PIN = 8;
-int irFront = 0;   // latest reading (0 or 1)
+int irFront = 0;   // latest reading
 
 void setupIrFront() {
   pinMode(IR_FRONT_PIN, INPUT);
@@ -21,7 +21,7 @@ void printIrFront() {
 
 // ---------- BACK ----------
 const int IR_BACK_PIN = 7;
-int irBack = 0;   // latest reading (0 or 1)
+int irBack = 0;   // latest reading
 
 void setupIrBack() {
   pinMode(IR_BACK_PIN, INPUT);

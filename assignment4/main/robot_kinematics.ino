@@ -6,9 +6,6 @@ const float HALF_WHEELBASE = 6.85;   // b
 const float M_F = 0.0381;
 const float C_F = 1.91;
 
-void setupKinematics() {
-  // nothing to set up (no pins)
-}
 
 // Forward: wheel speeds (rad/s) -> v (cm/s), w (rad/s)
 void wheelsToVelocity(float phiRight, float phiLeft, float &v, float &w) {

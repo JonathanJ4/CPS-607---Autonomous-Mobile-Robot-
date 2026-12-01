@@ -1,7 +1,7 @@
 extern float ultraRightFront;   // cm, from ultrasonic module
 extern float ultraRightBack;    // cm, from ultrasonic module
 
-const float DISTANCE_THRESHOLD = 30.0;   // cm, target distance from wall
+const float DISTANCE_THRESHOLD = 20.0;   // cm, target distance from wall
 const float K_PD = 2.5;
 const float K_PH = 2.5;
 

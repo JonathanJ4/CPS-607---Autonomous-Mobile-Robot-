@@ -75,3 +75,15 @@ void turnAntiClockwise() {
   leftPwmOut  = -TURN_PWM;   // negative = reversed, shows up in the print
   rightPwmOut = TURN_PWM;
 }
+
+// Spin in place clockwise: left wheel forward, right wheel backward
+void turnClockwise() {
+  analogWrite(LEFT_2A, TURN_PWM);
+  analogWrite(LEFT_1A, 0);
+
+  analogWrite(RIGHT_1B, TURN_PWM);
+  analogWrite(RIGHT_1A, 0);
+
+  leftPwmOut  = TURN_PWM;
+  rightPwmOut = -TURN_PWM;
+}
