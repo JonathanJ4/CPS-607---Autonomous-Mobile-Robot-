@@ -27,8 +27,8 @@ void updateStateMachine() {
       wallFollow1();
       driveWithCorrection();
       if (frontBelow(FRONT_TURN_CM)) {
-        delay(1000);
         stopMotors();
+        delay(1000);
         state = TURN_90;
       }
       break;
