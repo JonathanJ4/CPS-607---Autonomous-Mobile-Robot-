@@ -6,7 +6,8 @@ const int LEFT_2A = 9;
 const int LEFT_1A = 10;
 
 // Base forward speed (0-255)
-const int BASE_PWM = 150;
+const int BASE_PWM = 130;
+const int TURNING_PWM = 120;
 
 // Limits so a wheel never stalls in the motor dead zone or exceeds max
 const int MIN_PWM = 60;
@@ -76,11 +77,11 @@ void turnLeftInPlace() {
 // Spin right in place (in case you need it)
 void turnRightInPlace() {
   analogWrite(RIGHT_1A, 0);
-  analogWrite(RIGHT_1B, BASE_PWM);   // right backward
+  analogWrite(RIGHT_1B, TURNING_PWM);   // right backward
 
   analogWrite(LEFT_1A, 0);
-  analogWrite(LEFT_2A, BASE_PWM);    // left forward
+  analogWrite(LEFT_2A, TURNING_PWM);    // left forward
 
-  leftPwmOut  = BASE_PWM;
-  rightPwmOut = -BASE_PWM;
+  leftPwmOut  = TURNING_PWM;
+  rightPwmOut = -TURNING_PWM;
 }
