@@ -6,8 +6,8 @@ const int LEFT_2A = 9;
 const int LEFT_1A = 10;
 
 // Base forward speed (0-255)
-const int BASE_PWM = 130;
-const int TURNING_PWM = 120;
+const int BASE_PWM = 150;
+const int TURNING_PWM = 100;
 
 // Limits so a wheel never stalls in the motor dead zone or exceeds max
 const int MIN_PWM = 60;

@@ -6,8 +6,8 @@ void wallFollow2();
 void driveWithCorrection();
 void stopMotors();
 
-const float FRONT_TURN_CM = 10.0;  // wall follow 1 -> turn
-const float FRONT_STOP_CM = 10;    // wall follow 2 -> stop
+const float FRONT_TURN_CM = 15.0;  // wall follow 1 -> turn
+const float FRONT_STOP_CM = 15.0;    // wall follow 2 -> stop
 
 enum State { WALL_FOLLOW_1,
              TURN_90,
