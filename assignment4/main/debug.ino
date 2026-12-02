@@ -13,6 +13,7 @@
 //   wall                 wall follow P controller values
 //   pwm                  left/right motor PWM
 //   drive                wall + pwm together
+//   pose                 robot pose (x, y, heading)
 //   off                  stop printing
 //
 // =====================================
@@ -29,7 +30,12 @@ extern float correction;
 extern int leftPwmOut;
 extern int rightPwmOut;
 
+// ---- Values from pose.ino ----
+extern Pose pose;
+const char* headingName(uint8_t h);   // from a_pose.ino
+
 // ---- Print selection flags ----
+// All 8 bits of the uint8_t are used now. If you add more, widen to uint16_t.
 enum PrintFlags : uint8_t {
   P_ULTRA_FRONT = 1 << 0,
   P_ULTRA_RF    = 1 << 1,
@@ -37,11 +43,12 @@ enum PrintFlags : uint8_t {
   P_IR_FRONT    = 1 << 3,
   P_IR_BACK     = 1 << 4,
   P_WALL        = 1 << 5,
-  P_PWM         = 1 << 6
+  P_PWM         = 1 << 6,
+  P_POSE        = 1 << 7
 };
 const uint8_t P_ULTRA = P_ULTRA_FRONT | P_ULTRA_RF | P_ULTRA_RB;
 const uint8_t P_IR    = P_IR_FRONT | P_IR_BACK;
-const uint8_t P_ALL   = P_ULTRA | P_IR | P_WALL | P_PWM;
+const uint8_t P_ALL   = P_ULTRA | P_IR | P_WALL | P_PWM | P_POSE;
 
 uint8_t printMask = P_ALL;
 
@@ -52,7 +59,7 @@ uint8_t cmdLen = 0;
 void printHelp() {
   Serial.println(F("Commands: all | ir | ir-front | ir-back | ultra | "
                    "ultra-front | ultra-right-front | ultra-right-back | "
-                   "wall | pwm | drive | off"));
+                   "wall | pwm | drive | pose | off"));
 }
 
 void handleCommand(const char *c) {
@@ -67,6 +74,7 @@ void handleCommand(const char *c) {
   else if (!strcmp(c, "wall"))              printMask = P_WALL;
   else if (!strcmp(c, "pwm"))               printMask = P_PWM;
   else if (!strcmp(c, "drive"))             printMask = P_WALL | P_PWM;
+  else if (!strcmp(c, "pose"))              printMask = P_POSE;
   else if (!strcmp(c, "off"))               printMask = 0;
   else { Serial.println(F("Unknown command.")); printHelp(); }
 }
@@ -99,6 +107,17 @@ void printPwm() {
   Serial.print(F("PWM Right: ")); Serial.println(rightPwmOut);
 }
 
+// ---- Pose print ----
+void printPose() {
+  if (pose.x < 0) {
+    Serial.println(F("Pose: not identified yet"));
+  } else {
+    Serial.print(F("Pose X: "));       Serial.print(pose.x); Serial.println(F(" cm"));
+    Serial.print(F("Pose Y: "));       Serial.print(pose.y); Serial.println(F(" cm"));
+    Serial.print(F("Pose Heading: ")); Serial.println(headingName(pose.heading));
+  }
+}
+
 // ---- Group print helpers ----
 // (printUltraFront, printIrFront, etc. are defined in your other files)
 void printUltra() { printUltraFront(); printUltraRightFront(); printUltraRightBack(); }
@@ -112,6 +131,7 @@ void printSelected() {
   if (printMask & P_IR_BACK)     printIrBack();
   if (printMask & P_WALL)        printWall();
   if (printMask & P_PWM)         printPwm();
+  if (printMask & P_POSE)        printPose();
   if (printMask) Serial.println(F("----"));
 }
 
