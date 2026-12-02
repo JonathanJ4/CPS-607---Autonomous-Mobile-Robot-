@@ -1,10 +1,12 @@
 // =====================================
 // ULTRASONIC SENSORS - FRONT, RIGHT-FRONT, RIGHT-BACK
-// Module owns trig/echo and round-robin turn taking
+// Module owns trig/echo and ping scheduling
+// Front is pinged every other slot, right sensors alternate
 // Includes a median-of-3 filter per sensor
 // =====================================
 
-const unsigned long ULTRA_PING_GAP_MS = 60;  // gap between pings (avoids crosstalk)
+const unsigned long ULTRA_PING_GAP_MS  = 25;    // gap between pings (was 60)
+const unsigned long ULTRA_TIMEOUT_US   = 5000;  // ~85 cm max range (was 12000)
 
 enum UltraId : uint8_t { ULTRA_FRONT = 0, ULTRA_RIGHT_FRONT, ULTRA_RIGHT_BACK, ULTRA_COUNT };
 
@@ -13,13 +15,18 @@ const int   ULTRA_TRIG_PIN[]   = {   3,      2,      12 };
 const int   ULTRA_ECHO_PIN[]   = {   4,     11,      13 };
 const char* ULTRA_NAME[]       = { "ULTRA-FRONT", "ULTRA-RIGHT-FRONT", "ULTRA-RIGHT-BACK" };
 
+// Ping order: front every 2nd slot, right sensors take turns in between
+const uint8_t ULTRA_SCHEDULE[] = { ULTRA_FRONT, ULTRA_RIGHT_FRONT,
+                                   ULTRA_FRONT, ULTRA_RIGHT_BACK };
+const uint8_t ULTRA_SCHEDULE_LEN = sizeof(ULTRA_SCHEDULE);
+
 // Latest filtered distances in cm (-1 = no echo)
 float ultraFrontCm      = -1;
 float ultraRightFrontCm = -1;
 float ultraRightBackCm  = -1;
 
 static unsigned long lastUltraMs = 0;
-static uint8_t ultraTurn = ULTRA_FRONT;   // whose turn to trig/echo
+static uint8_t ultraSlot = 0;   // position in ULTRA_SCHEDULE
 
 // ---- Median filter: last 3 raw readings per sensor ----
 static float   ultraHist[ULTRA_COUNT][3] = {{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
@@ -50,7 +57,7 @@ static float pingUltra(uint8_t id) {
   delayMicroseconds(10);
   digitalWrite(trig, LOW);
 
-  unsigned long us = pulseIn(echo, HIGH, 12000);
+  unsigned long us = pulseIn(echo, HIGH, ULTRA_TIMEOUT_US);
   return (us == 0) ? -1 : us * 0.01715;
 }
 
@@ -59,26 +66,26 @@ void updateUltrasonics(unsigned long now) {
   if (now - lastUltraMs < ULTRA_PING_GAP_MS) return;
   lastUltraMs = now;
 
+  uint8_t id = ULTRA_SCHEDULE[ultraSlot];
+
   // 1) raw ping
-  float raw = pingUltra(ultraTurn);
+  float raw = pingUltra(id);
 
   // 2) store in this sensor's history
-  ultraHist[ultraTurn][ultraHistIdx[ultraTurn]] = raw;
-  ultraHistIdx[ultraTurn] = (ultraHistIdx[ultraTurn] + 1) % 3;
+  ultraHist[id][ultraHistIdx[id]] = raw;
+  ultraHistIdx[id] = (ultraHistIdx[id] + 1) % 3;
 
   // 3) median of the last 3
-  float cm = median3(ultraHist[ultraTurn][0],
-                     ultraHist[ultraTurn][1],
-                     ultraHist[ultraTurn][2]);
+  float cm = median3(ultraHist[id][0], ultraHist[id][1], ultraHist[id][2]);
 
   // 4) publish
-  switch (ultraTurn) {
+  switch (id) {
     case ULTRA_FRONT:       ultraFrontCm      = cm; break;
     case ULTRA_RIGHT_FRONT: ultraRightFrontCm = cm; break;
     case ULTRA_RIGHT_BACK:  ultraRightBackCm  = cm; break;
   }
 
-  ultraTurn = (ultraTurn + 1) % ULTRA_COUNT;
+  ultraSlot = (ultraSlot + 1) % ULTRA_SCHEDULE_LEN;
 }
 
 static void printUltraValue(const char* name, float cm) {
