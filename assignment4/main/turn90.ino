@@ -1,7 +1,7 @@
-const unsigned long BURST_MS  = 120;   // spin time per burst
-const unsigned long SETTLE_MS = 400;   // wait for fresh ultrasonic readings
-const float         PARALLEL_CM = 1.0; // |RF - RB| must be below this
-const int           MIN_BURSTS  = 3;   // we start parallel too, so force some turning first
+const unsigned long BURST_MS    = 120;   // spin time per burst
+const unsigned long SETTLE_MS   = 400;   // wait for fresh ultrasonic readings
+const float         PARALLEL_CM = 1.0;   // |RF - RB| must be below this
+const int           MIN_BURSTS  = 3;     // we start parallel too, so force some turning first
 
 static bool          spinning;
 static int           bursts;

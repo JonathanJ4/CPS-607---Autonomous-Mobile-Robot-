@@ -5,19 +5,15 @@ const int RIGHT_1A = 6;
 const int LEFT_2A = 9;
 const int LEFT_1A = 10;
 
-// Base forward speed (0-255)
 const int BASE_PWM = 150;
 const int TURNING_PWM = 100;
 
-// Limits so a wheel never stalls in the motor dead zone or exceeds max
 const int MIN_PWM = 60;
 const int MAX_PWM = 255;
 
 const float RIGHT_BIAS = 1;
 const float LEFT_BIAS = 1;
 
-
-// Last PWM values sent to the motors (read by the printing code)
 int leftPwmOut  = 0;
 int rightPwmOut = 0;
 
@@ -38,8 +34,6 @@ void setupMotors() {
   stopMotors();
 }
 
-// Left wheel = motor A, right wheel = motor B
-// Each PWM is 0-255
 void moveForward(int leftPwm, int rightPwm) {
   leftPwm  = constrain(leftPwm,  MIN_PWM, MAX_PWM);
   rightPwm = constrain(rightPwm, MIN_PWM, MAX_PWM);
@@ -54,33 +48,39 @@ void moveForward(int leftPwm, int rightPwm) {
   analogWrite(LEFT_2A, leftPwm);
 }
 
-// Uses the wall follow correction (from wallFollow.ino)
-extern float correction;
-
+// Uses the correction value declared in main.ino
 void driveWithCorrection() {
-  moveForward((BASE_PWM + (int)correction) * LEFT_BIAS,
-              (BASE_PWM - (int)correction) * RIGHT_BIAS);
+  int base = BASE_PWM * speedScale;
+  moveForward((base + (int)correction) * LEFT_BIAS,
+              (base - (int)correction) * RIGHT_BIAS);
+}
+
+void moveBackward(int pwm) {
+  analogWrite(RIGHT_1A, 0);
+  analogWrite(RIGHT_1B, pwm);
+  analogWrite(LEFT_1A, pwm);
+  analogWrite(LEFT_2A, 0);
 }
 
 // Spin left in place: right wheel forward, left wheel backward
 void turnLeftInPlace() {
-  analogWrite(RIGHT_1A, BASE_PWM);   // right forward
+  analogWrite(RIGHT_1A, BASE_PWM);
   analogWrite(RIGHT_1B, 0);
 
-  analogWrite(LEFT_1A, BASE_PWM);    // left backward
+  analogWrite(LEFT_1A, BASE_PWM);
   analogWrite(LEFT_2A, 0);
 
-  leftPwmOut  = -BASE_PWM;           // negative = backward (for the printout)
+  leftPwmOut  = -BASE_PWM;
   rightPwmOut = BASE_PWM;
 }
 
-// Spin right in place (in case you need it)
+// Spin right in place
 void turnRightInPlace() {
   analogWrite(RIGHT_1A, 0);
-  analogWrite(RIGHT_1B, TURNING_PWM);   // right backward
+  analogWrite(RIGHT_1B, TURNING_PWM);
 
   analogWrite(LEFT_1A, 0);
-  analogWrite(LEFT_2A, TURNING_PWM);    // left forward
+  analogWrite(LEFT_2A, TURNING_PWM);
 
   leftPwmOut  = TURNING_PWM;
   rightPwmOut = -TURNING_PWM;

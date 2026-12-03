@@ -1,5 +1,4 @@
-// IR SENSORS - BACK + FRONT
-// irFront / irBack are declared in main.ino
+// IR SENSORS - BACK + FRONT (irFront / irBack are declared in main.ino)
 
 const int IR_BACK_PIN  = 7;
 const int IR_FRONT_PIN = 8;
