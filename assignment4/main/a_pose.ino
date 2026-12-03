@@ -1,61 +1,72 @@
 // =====================================
-// POSE - where the robot is in the arena (cm) + which way it faces
-// Reference frame: (0,0) bottom-left, x right (east), y up (north), arena 150 x 150
-// Named a_pose so Arduino compiles it before debug.ino (tabs go alphabetically)
+// POSE UPDATE - keeps pose.x, pose.y, pose.theta current
+// Heading index: 0 = E, 1 = N, 2 = W, 3 = S (walls are axis aligned).
+//  - theta = nominal heading + small error from the 2 right ultrasonics
+//  - along-track coordinate comes from the FRONT ultrasonic (when it has an echo)
+//  - cross-track coordinate comes from the RIGHT ultrasonics
+//  - when a sensor has no echo, dead-reckon with CRUISE_CMPS
+// Call only while NOT spinning in place.
 // =====================================
 
-// Counter-clockwise order, so a left turn is heading + 1
-enum Heading : uint8_t { HEADING_EAST = 0, HEADING_NORTH, HEADING_WEST, HEADING_SOUTH };
+extern Pose  pose;
+extern float ultraFrontCm, ultraRightFrontCm, ultraRightBackCm;
+extern int   leftPwmOut, rightPwmOut;
 
-struct Pose {
-  float   x;
-  float   y;
-  uint8_t heading;   // Heading enum
-};
+static unsigned long poseLastMs = 0;
 
-Pose pose = { -1, -1, HEADING_EAST };   // x = -1 -> not identified yet
-
-const float ARENA_CM = 150.0;
-const int   IR_WHITE = 1;   // value irFront/irBack gives on white (flip if reversed)
-
-extern int irFront;
-extern int irBack;
-
-const char* headingName(uint8_t h) {
-  switch (h) {
-    case HEADING_EAST:  return "EAST";
-    case HEADING_NORTH: return "NORTH";
-    case HEADING_WEST:  return "WEST";
-    default:            return "SOUTH";
-  }
+int poseHeadingIdx() {
+  int idx = (int)floor(pose.theta / 90.0 + 0.5);
+  return ((idx % 4) + 4) % 4;
 }
 
-// Reads the two IR sensors, works out which corner we're in, and sets x, y
-// and the heading the robot is facing AT THE STOP (nose into the wall).
-//
-//   front  back   corner        pose (cm)      facing at the stop
-//   white  white  bottom-left   (0, 0)         SOUTH
-//   black  white  bottom-right  (150, 0)       EAST
-//   black  black  top-right     (150, 150)     NORTH
-//   white  black  top-left      (0, 150)       WEST
-bool identifyPose() {
-  bool frontWhite = (irFront == IR_WHITE);
-  bool backWhite  = (irBack  == IR_WHITE);
-
-  if (frontWhite && backWhite) {          // white / white -> bottom-left
-    pose.x = 0;         pose.y = 0;         pose.heading = HEADING_SOUTH;
-  } else if (!frontWhite && !backWhite) { // black / black -> top-right
-    pose.x = ARENA_CM;  pose.y = ARENA_CM;  pose.heading = HEADING_NORTH;
-  } else if (frontWhite && !backWhite) {  // front white, back black -> top-left
-    pose.x = 0;         pose.y = ARENA_CM;  pose.heading = HEADING_WEST;
-  } else {                                // front black, back white -> bottom-right
-    pose.x = ARENA_CM;  pose.y = 0;         pose.heading = HEADING_EAST;
-  }
-  return true;
+void poseSetNominalIdx(int idx) {
+  pose.theta = (float)(((idx % 4) + 4) % 4) * 90.0;
 }
 
-// Call when a left (counter-clockwise) 90 degree turn finishes.
-// An in-place turn doesn't move x/y, only the heading.
-void poseTurnedLeft90() {
-  pose.heading = (pose.heading + 1) % 4;
+void poseUpdate(unsigned long now) {
+  if (!pose.known) return;
+
+  float dt = (poseLastMs == 0) ? 0.0 : (now - poseLastMs) / 1000.0;
+  if (dt > 0.2) dt = 0.2;
+  poseLastMs = now;
+
+  int h = poseHeadingIdx();
+  bool rightOk = (ultraRightFrontCm >= 0 && ultraRightBackCm >= 0);
+
+  // heading: + = nose rotated CCW (away from the right wall)
+  float hdg = 0.0;
+  if (rightOk) hdg = atan2(ultraRightFrontCm - ultraRightBackCm, ULTRA_SPACING_CM) * 180.0 / PI;
+  pose.theta = h * 90.0 + hdg;
+
+  // dead reckoning while driving forward
+  if (leftPwmOut > 0 && rightPwmOut > 0) {
+    float v = CRUISE_CMPS / 100.0;
+    pose.x += v * dt * cos(pose.theta * PI / 180.0);
+    pose.y += v * dt * sin(pose.theta * PI / 180.0);
+  }
+
+  // along-track from the front wall
+  if (ultraFrontCm >= 0) {
+    float d = (ultraFrontCm + FRONT_OFFSET_CM) / 100.0;
+    switch (h) {
+      case 0: pose.x = ARENA_M - d; break;
+      case 1: pose.y = ARENA_M - d; break;
+      case 2: pose.x = d;           break;
+      default:pose.y = d;           break;
+    }
+  }
+
+  // cross-track from the right wall
+  if (rightOk) {
+    float r = ((ultraRightFrontCm + ultraRightBackCm) / 2.0 + RIGHT_OFFSET_CM) / 100.0;
+    switch (h) {
+      case 0: pose.y = r;           break;   // right wall = south
+      case 1: pose.x = ARENA_M - r; break;   // right wall = east
+      case 2: pose.y = ARENA_M - r; break;   // right wall = north
+      default:pose.x = r;           break;   // right wall = west
+    }
+  }
+
+  pose.x = constrain(pose.x, 0.0, ARENA_M);
+  pose.y = constrain(pose.y, 0.0, ARENA_M);
 }

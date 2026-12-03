@@ -1,10 +1,8 @@
 // IR SENSORS - BACK + FRONT
+// irFront / irBack are declared in main.ino
 
 const int IR_BACK_PIN  = 7;
 const int IR_FRONT_PIN = 8;
-
-int irBack  = 0;    // latest readings (0 or 1)
-int irFront = 0;
 
 void setupIrFront() { pinMode(IR_FRONT_PIN, INPUT); }
 void setupIrBack()  { pinMode(IR_BACK_PIN,  INPUT); }
@@ -21,5 +19,3 @@ void printIrBack() {
   Serial.print(F("IR-BACK: "));
   Serial.println(irBack);
 }
-
-// NOTE: printIr() is defined in printing.ino, so don't define it here.
