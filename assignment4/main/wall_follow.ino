@@ -1,4 +1,5 @@
-const float WF1_TARGET_CM      = 10.0;   // wallFollow1 target distance (cm)
+const float WF1_TARGET_CM      = 5.0;    // wallFollow1 target distance (cm). 5 = close enough that the
+                                         // first wall already ends in a corner (IR can read it)
 const float DISTANCE_THRESHOLD = 5.0;    // wallFollow2 target distance (cm)
 
 // Read by the printing code
@@ -21,11 +22,11 @@ void resetWallFollow1() {
 }
 
 void wallFollow1() {
-  const float K_PD   = 0;      // local, distance P
-  const float K_PH   = 10;     // local, heading P
-  const float K_ID   = 0;      // local, distance I
+  const float K_PD   = 1;      // local, distance P
+  const float K_PH   = 5;     // local, heading P
+  const float K_ID   = 0.01;      // local, distance I
   const float K_IH   = 0.5;    // local, heading I (start small)
-  const float I_MAX_D = 40.0;  // clamp on distance integral
+  const float I_MAX_D = 20.0;  // clamp on distance integral
   const float I_MAX_H = 20.0;  // clamp on heading integral
 
   errorHeading = ultraRightFrontCm - ultraRightBackCm;
@@ -74,10 +75,10 @@ void resetWallFollow2() {
 
 void wallFollow2() {
   const float K_PD   = 2;      // local, distance P
-  const float K_PH   = 2;      // local, heading P
-  const float K_ID   = 1;      // local, distance I
-  const float K_IH   = 3;      // local, heading I (start small)
-  const float I_MAX_D = 40.0;  // clamp on distance integral
+  const float K_PH   = 3;      // local, heading P
+  const float K_ID   = 0.5;      // local, distance I
+  const float K_IH   = 0.5;      // local, heading I (start small)
+  const float I_MAX_D = 20.0;  // clamp on distance integral
   const float I_MAX_H = 20.0;  // clamp on heading integral
 
   errorHeading = ultraRightFrontCm - ultraRightBackCm;
@@ -121,10 +122,13 @@ bool turn90() {
   static unsigned long phaseMs    = 0;
   static int           burstCount = 0;
   static bool          started    = false;
+  static unsigned long turnStartMs = 0;
+  const unsigned long  TURN_TIMEOUT_MS = 6000;   // give up waiting for "parallel" after this
 
   unsigned long now = millis();
   if (!started) {
     started    = true;
+    turnStartMs = now;
     bursting   = true;
     burstCount = 0;
     phaseMs    = now;
@@ -147,8 +151,9 @@ bool turn90() {
 
   // settled: check alignment (only with valid readings, and after the first bursts)
   bool valid = ultraRightFrontCm > 0 && ultraRightBackCm > 0;
-  if (valid && burstCount >= MIN_BURSTS &&
-      fabs(ultraRightFrontCm - ultraRightBackCm) < 2.0) {
+  if ((valid && burstCount >= MIN_BURSTS &&
+       fabs(ultraRightFrontCm - ultraRightBackCm) < 2.0) ||
+      (burstCount >= MIN_BURSTS && now - turnStartMs > TURN_TIMEOUT_MS)) {
     started = false;   // reset for next turn
     return true;
   }

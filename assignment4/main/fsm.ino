@@ -1,9 +1,9 @@
-static bool firstLeg = true;  // first leg after the corner start (starts 5 cm from the wall)
 static bool wpAtEnd = false;  // the waypoint we stopped at ends the leg
 
 // ----- corner finding -----
-const float FRONT_TURN_CM = 15.0;           // find phase 1 -> turn
+const float FRONT_TURN_CM = 15.0;           // find phase 1 -> stop at the first wall (raw sensor reading)
 const float FRONT_STOP_CM = 15.0;           // find phase 2 -> corner reached (lower it to get closer)
+const float CORNER_RIGHT_CM = 8.0;          // right wall closer than this at the first wall = already in a corner
 const unsigned long FIND_PAUSE_MS = 1000;   // settle time at the first wall
 static unsigned long findPauseUntil = 0;
 
@@ -24,8 +24,17 @@ void updateFsm(unsigned long now) {
       driveWithCorrection();
       if (frontBelow(FRONT_TURN_CM)) {
         stopMotors();
-        findPauseUntil = now + FIND_PAUSE_MS;
-        state = S_FIND_TURN;
+        bool rightOk = ultraRightFrontCm > 0 && ultraRightBackCm > 0;
+        float r = (ultraRightFrontCm + ultraRightBackCm) / 2.0;
+        if (rightOk && r < CORNER_RIGHT_CM) {
+          // right wall already close + front wall ahead = we ARE in a corner.
+          // Skip the second wall completely.
+          state = S_IDENTIFY;
+        } else {
+          // not in a corner yet: old behaviour, turn and follow the next wall
+          findPauseUntil = now + FIND_PAUSE_MS;
+          state = S_FIND_TURN;
+        }
       }
       break;
 
@@ -52,7 +61,6 @@ void updateFsm(unsigned long now) {
     // ===== normal routine =====
     case S_IDENTIFY:
       identifyCorner();
-      firstLeg = true;
       startTurn90();
       state = S_TURN;
       break;
@@ -60,10 +68,8 @@ void updateFsm(unsigned long now) {
     case S_TURN:
       if (updateTurn90(now)) {
         applyTurnToHeading();
-        // heading picks the leg: east 0, north 1, west 2, south 3
-        leg = ((int)((pose.theta + 45.0) / 90.0)) % 4;
-        startLeg(now, firstLeg);
-        firstLeg = false;
+        leg = headingIndex();       // heading picks the leg: east 0, north 1, west 2, south 3
+        startLeg(now);
         state = S_DRIVE;
       }
       break;
@@ -72,25 +78,21 @@ void updateFsm(unsigned long now) {
       int r = wallFollow(leg, now);
       if (r == LEG_RUN) break;
 
-      stopMotors();
+      if (r != LEG_END && USE_ACTIVE_BRAKE) brakeMotors();   // stop firmly at waypoints
+      else stopMotors();
       if (r == LEG_END) {  // no waypoint here, turn to the next leg
         startTurn90();
         state = S_TURN;
-      } else {  // waypoint reached
+      } else {             // waypoint reached (mid-leg or end): verify position first
         wpAtEnd = (r == LEG_WP_END);
-        if (wpAtEnd) {  // end-of-leg: verify position first
-          startVerify(now);
-          state = S_VERIFY;
-        } else {  // mid-leg: can't verify, just wait
-          arriveStart = now;
-          state = S_ARRIVED;
-        }
+        startVerify(now);
+        state = S_VERIFY;
       }
       break;
     }
 
     case S_VERIFY:
-      if (verifyEnd(leg, now)) {
+      if (verifyStop(curWp, leg, now)) {
         stopMotors();
         arriveStart = now;  // the 3 s starts once position is confirmed
         state = S_ARRIVED;
@@ -106,7 +108,7 @@ void updateFsm(unsigned long now) {
         } else if (wpAtEnd) {  // waypoint at the end of the leg: turn
           startTurn90();
           state = S_TURN;
-        } else {  // waypoint mid-leg: keep driving
+        } else {               // waypoint mid-leg: keep driving
           resumeLeg(now);
           state = S_DRIVE;
         }

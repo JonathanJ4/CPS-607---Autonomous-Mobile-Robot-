@@ -1,4 +1,6 @@
 // IR SENSORS - BACK + FRONT (irFront / irBack are declared in main.ino)
+// irBack is mounted on the RIGHT side (reads the right wall colour).
+// With the current wiring a WHITE wall reads 1 (see identify.ino).
 
 const int IR_BACK_PIN  = 7;
 const int IR_FRONT_PIN = 8;

@@ -1,9 +1,16 @@
 // ULTRASONIC SENSORS - FRONT, RIGHT-FRONT, RIGHT-BACK
-// Front is pinged every other slot, right sensors alternate
-// Median-of-3 filter per sensor that ignores no-echo readings
+// Front is pinged every other slot, right sensors alternate.
+// Median-of-3 filter per sensor that ignores no-echo readings.
+//
+// Speed-ups vs. the old version:
+//   - 20 ms slot gap (was 25): front every 40 ms, each right sensor every 80 ms
+//   - echo timeout 9.5 ms (~163 cm, the arena never needs more): a missed echo
+//     blocks the loop for 9.5 ms instead of 12 ms
+//   - every valid front echo bumps ultraFrontSeq / ultraFrontMs so the pose code can
+//     tell fresh readings from stale ones and predict between readings
 
-const unsigned long ULTRA_PING_GAP_MS  = 25;
-const unsigned long ULTRA_TIMEOUT_US   = 12000;  // ~205 cm max range
+const unsigned long ULTRA_PING_GAP_MS  = 20;
+const unsigned long ULTRA_TIMEOUT_US   = 9500;   // ~163 cm max range
 
 enum UltraId : uint8_t { ULTRA_FRONT = 0, ULTRA_RIGHT_FRONT, ULTRA_RIGHT_BACK, ULTRA_COUNT };
 
@@ -15,9 +22,6 @@ const char* ULTRA_NAME[]       = { "ULTRA-FRONT", "ULTRA-RIGHT-FRONT", "ULTRA-RI
 const uint8_t ULTRA_SCHEDULE[] = { ULTRA_FRONT, ULTRA_RIGHT_FRONT,
                                    ULTRA_FRONT, ULTRA_RIGHT_BACK };
 const uint8_t ULTRA_SCHEDULE_LEN = sizeof(ULTRA_SCHEDULE);
-
-// Latest filtered distances in cm (-1 = no echo)
-
 
 static unsigned long lastUltraMs = 0;
 static uint8_t ultraSlot = 0;
@@ -77,7 +81,13 @@ void updateUltrasonics(unsigned long now) {
   float cm = median3(ultraHist[id][0], ultraHist[id][1], ultraHist[id][2]);
 
   switch (id) {
-    case ULTRA_FRONT:       ultraFrontCm      = cm; break;
+    case ULTRA_FRONT:
+      ultraFrontCm = cm;
+      if (raw > 0) {            // only a real echo counts as a fresh reading
+        ultraFrontSeq++;
+        ultraFrontMs = now;
+      }
+      break;
     case ULTRA_RIGHT_FRONT: ultraRightFrontCm = cm; break;
     case ULTRA_RIGHT_BACK:  ultraRightBackCm  = cm; break;
   }

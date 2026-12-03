@@ -21,7 +21,9 @@ void debugPrint(unsigned long now) {
   if (debugMask & DBG_IR)    { printIrFront(); printIrBack(); }
   if (debugMask & DBG_STATE) {
     Serial.print(F("STATE: ")); Serial.print(state);
+    Serial.print(F("  LEG: "));  Serial.print(leg);
     Serial.print(F("  POSE: ")); Serial.print(pose.x); Serial.print(", ");
-    Serial.print(pose.y); Serial.print(", "); Serial.println(pose.theta);
+    Serial.print(pose.y); Serial.print(", "); Serial.print(pose.theta);
+    Serial.print(F("  V: ")); Serial.println(vFwdCmps);
   }
 }
